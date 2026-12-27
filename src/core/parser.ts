@@ -19,6 +19,9 @@ const MONTHS: Record<string, number> = {
 const TIMESTAMP_RE =
   /^(\d{2})\/([A-Za-z]{3})\/(\d{4}):(\d{2}):(\d{2}):(\d{2})\s+([+-])(\d{2})(\d{2})$/;
 
+const TIMESTAMP_ANCHOR_RE =
+  /\[(\d{2}\/[A-Za-z]{3}\/\d{4}:\d{2}:\d{2}:\d{2} [+-]\d{4})\] "/g;
+
 /**
  * Decodes valid percent-encoded sequences without throwing on malformed '%' sequences.
  * When a run fails UTF-8 decoding, ASCII escapes (%00-%7F) in that run are still decoded.
@@ -134,45 +137,18 @@ function parseRequestField(requestStr: string): { method: string; path: string }
   return { method, path };
 }
 
-/**
- * Parses a single Nginx/Apache "combined" access log line in O(N) time.
- * Returns null if the line is empty or malformed.
- */
-export function parseLine(raw: string, line: number): LogEntry | null {
-  if (!raw || raw.trim() === '') return null;
-
-  let pos = skipSpaces(raw, 0);
-
-  const ipTok = readToken(raw, pos);
-  if (!ipTok) return null;
-  const [ip, afterIp] = ipTok;
-  if (!isValidIp(ip)) return null;
-
-  pos = skipSpaces(raw, afterIp);
-  if (pos === afterIp) return null;
-
-  const identTok = readToken(raw, pos);
-  if (!identTok) return null;
-  pos = skipSpaces(raw, identTok[1]);
-  if (pos === identTok[1]) return null;
-
-  const bracketOpen = raw.indexOf('[', pos);
-  if (bracketOpen === -1) return null;
-  const remoteUser = raw.slice(pos, bracketOpen).trim();
-  if (remoteUser === '') return null;
-
-  const bracketClose = raw.indexOf(']', bracketOpen + 1);
-  if (bracketClose === -1) return null;
-
-  const time = parseCombinedTimestamp(raw.slice(bracketOpen + 1, bracketClose));
-  if (time === null) return null;
-
-  pos = skipSpaces(raw, bracketClose + 1);
-  const reqQuoted = readQuoted(raw, pos);
+function parseRemainderAfterTimestamp(
+  raw: string,
+  quoteStart: number,
+  ip: string,
+  time: number,
+  line: number,
+): LogEntry | null {
+  const reqQuoted = readQuoted(raw, quoteStart);
   if (!reqQuoted) return null;
   const [requestStr, afterReq] = reqQuoted;
 
-  pos = skipSpaces(raw, afterReq);
+  let pos = skipSpaces(raw, afterReq);
   if (pos === afterReq) return null;
 
   const statusTok = readToken(raw, pos);
@@ -226,4 +202,47 @@ export function parseLine(raw: string, line: number): LogEntry | null {
     userAgent,
     raw,
   };
+}
+
+/**
+ * Parses a single Nginx/Apache "combined" access log line in O(N) time.
+ * Returns null if the line is empty or malformed.
+ */
+export function parseLine(raw: string, line: number): LogEntry | null {
+  if (!raw || raw.trim() === '') return null;
+
+  let pos = skipSpaces(raw, 0);
+
+  const ipTok = readToken(raw, pos);
+  if (!ipTok) return null;
+  const [ip, afterIp] = ipTok;
+  if (!isValidIp(ip)) return null;
+
+  pos = skipSpaces(raw, afterIp);
+  if (pos === afterIp) return null;
+
+  const identTok = readToken(raw, pos);
+  if (!identTok) return null;
+  pos = skipSpaces(raw, identTok[1]);
+  if (pos === identTok[1]) return null;
+
+  const anchorRe = new RegExp(TIMESTAMP_ANCHOR_RE.source, 'g');
+  anchorRe.lastIndex = pos;
+
+  let match: RegExpExecArray | null;
+  while ((match = anchorRe.exec(raw)) !== null) {
+    const matchStart = match.index;
+    const remoteUser = raw.slice(pos, matchStart).trim();
+    if (remoteUser === '') continue;
+
+    const time = parseCombinedTimestamp(match[1] ?? '');
+    if (time === null) continue;
+
+    // The opening '"' of the request is the last character of the anchor match
+    const quoteStart = matchStart + match[0].length - 1;
+    const entry = parseRemainderAfterTimestamp(raw, quoteStart, ip, time, line);
+    if (entry) return entry;
+  }
+
+  return null;
 }

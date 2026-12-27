@@ -166,4 +166,37 @@ describe('parseLine', () => {
     expect(malformedEntry).toBeNull();
     expect(elapsedMs).toBeLessThan(200);
   });
+
+  it('parses remote_user containing "["', () => {
+    const raw =
+      '203.0.113.10 - x[y [10/Oct/2025:13:55:36 +0000] "GET /.env HTTP/1.1" 200 42 "-" "curl/8.0"';
+    const entry = parseLine(raw, 16);
+    expect(entry).not.toBeNull();
+    expect(entry?.time).toBe(Date.UTC(2025, 9, 10, 13, 55, 36));
+    expect(entry?.method).toBe('GET');
+    expect(entry?.path).toBe('/.env');
+    expect(entry?.status).toBe(200);
+  });
+
+  it('parses remote_user containing a fake "[timestamp] \\"GET /fake"', () => {
+    const raw =
+      '203.0.113.10 - [01/Jan/2020:00:00:00 +0000] "GET /fake [10/Oct/2025:13:55:36 +0000] "GET /real HTTP/1.1" 401 0 "-" "UA"';
+    const entry = parseLine(raw, 17);
+    expect(entry).not.toBeNull();
+    expect(entry?.time).toBe(Date.UTC(2025, 9, 10, 13, 55, 36));
+    expect(entry?.method).toBe('GET');
+    expect(entry?.path).toBe('/real');
+    expect(entry?.status).toBe(401);
+  });
+
+  it('parses remote_user containing Apache-style \\" after a fake timestamp', () => {
+    const raw =
+      '203.0.113.10 - [01/Jan/2020:00:00:00 +0000] \\"GET /fake [10/Oct/2025:13:55:36 +0000] "POST /login HTTP/1.1" 200 100 "-" "UA"';
+    const entry = parseLine(raw, 18);
+    expect(entry).not.toBeNull();
+    expect(entry?.time).toBe(Date.UTC(2025, 9, 10, 13, 55, 36));
+    expect(entry?.method).toBe('POST');
+    expect(entry?.path).toBe('/login');
+    expect(entry?.status).toBe(200);
+  });
 });
