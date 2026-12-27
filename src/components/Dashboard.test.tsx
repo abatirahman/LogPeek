@@ -3,10 +3,13 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AnalysisResult } from '../types/log';
 import { DropZone } from './DropZone';
+import { ExportPanel } from './ExportPanel';
 import { FindingsList } from './FindingsList';
+import { NginxRulesPanel } from './NginxRulesPanel';
 import { SummaryCards } from './SummaryCards';
 import { TopOffendingIps } from './TopOffendingIps';
 import { TrafficTimeline } from './TrafficTimeline';
+import App from '../App';
 
 afterEach(() => {
   cleanup();
@@ -208,5 +211,81 @@ describe('TrafficTimeline', () => {
     for (const t of texts) {
       expect(Number(t.getAttribute('font-size'))).toBeGreaterThanOrEqual(12);
     }
+  });
+});
+
+describe('NginxRulesPanel, ExportPanel, and Worker onerror', () => {
+  it('starts with nothing ticked and shows warnings plus copy feedback', async () => {
+    const writeText = vi.fn().mockRejectedValueOnce(new Error('denied')).mockResolvedValueOnce(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+
+    const onToggle = vi.fn();
+    const { rerender } = render(
+      <NginxRulesPanel
+        candidates={[{ ip: '203.0.113.45', rules: ['brute-force'] }]}
+        excludedPrivateCount={1}
+        selectedIps={new Set()}
+        onToggleIp={onToggle}
+        onSelectAll={vi.fn()}
+        onClearAll={vi.fn()}
+        rulesText=""
+      />,
+    );
+
+    const checkbox = screen.getByRole('checkbox', { name: /203\.0\.113\.45/i }) as HTMLInputElement;
+    expect(checkbox.checked).toBe(false);
+    expect(screen.getByText(/nginx -t/i)).toBeTruthy();
+    expect(screen.getByText(/CDN or reverse-proxy/i)).toBeTruthy();
+
+    rerender(
+      <NginxRulesPanel
+        candidates={[{ ip: '203.0.113.45', rules: ['brute-force'] }]}
+        excludedPrivateCount={1}
+        selectedIps={new Set(['203.0.113.45'])}
+        onToggleIp={onToggle}
+        onSelectAll={vi.fn()}
+        onClearAll={vi.fn()}
+        rulesText="deny 203.0.113.45; # Suspected brute-force"
+      />,
+    );
+
+    const copyBtn = screen.getByRole('button', { name: /copy rules/i });
+    fireEvent.click(copyBtn);
+    expect(await screen.findByText(/copy failed/i)).toBeTruthy();
+
+    fireEvent.click(copyBtn);
+    expect(await screen.findByText(/copied/i)).toBeTruthy();
+  });
+
+  it('shows error state when worker triggers onerror instead of endless progress', async () => {
+    const originalWorker = globalThis.Worker;
+    class FailingWorker {
+      onmessage: ((e: MessageEvent) => void) | null = null;
+      onerror: ((e: Event) => void) | null = null;
+      onmessageerror: ((e: Event) => void) | null = null;
+      postMessage() {
+        setTimeout(() => {
+          this.onerror?.(new Event('error'));
+        }, 0);
+      }
+      terminate() {}
+    }
+    globalThis.Worker = FailingWorker as unknown as typeof Worker;
+
+    try {
+      render(<App />);
+      fireEvent.click(screen.getByRole('button', { name: /load sample log/i }));
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toMatch(/worker failed/i);
+      expect(screen.queryByText(/Analyzing log in browser worker/i)).toBeNull();
+    } finally {
+      globalThis.Worker = originalWorker;
+    }
+  });
+
+  it('renders ExportPanel download button', () => {
+    const result = makeResult();
+    render(<ExportPanel result={result} rulesText="" />);
+    expect(screen.getByRole('button', { name: /download markdown/i })).toBeTruthy();
   });
 });
