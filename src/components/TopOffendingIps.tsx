@@ -26,14 +26,14 @@ export function TopOffendingIps({ ips }: { ips: OffendingIpSummary[] }) {
         {ips.map((row) => (
           <div
             key={row.ip}
-            className="space-y-1.5 rounded-md border border-[var(--border)] bg-[var(--bg)] p-3 text-xs"
+            className="space-y-2 rounded-md border border-[var(--border)] bg-[var(--bg)] p-3 text-sm"
           >
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono font-semibold text-[var(--text)]">{row.ip}</span>
               <span
-                className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-medium ${SEVERITY_STYLE[row.highestSeverity]}`}
+                className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-sm font-medium ${SEVERITY_STYLE[row.highestSeverity]}`}
               >
-                <SeverityIcon severity={row.highestSeverity} className="h-3.5 w-3.5" />
+                <SeverityIcon severity={row.highestSeverity} className="h-4 w-4" />
                 <span>{SEVERITY_LABEL[row.highestSeverity]}</span>
               </span>
             </div>
@@ -61,7 +61,7 @@ export function TopOffendingIps({ ips }: { ips: OffendingIpSummary[] }) {
 
       {/* Table at >= 640 px */}
       <div className="hidden overflow-x-auto sm:block">
-        <table className="w-full border-collapse text-left text-xs">
+        <table className="w-full border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-[var(--border)] text-[var(--text-muted)]">
               <th className="py-2 pr-3 font-medium">IP Address</th>
@@ -77,9 +77,9 @@ export function TopOffendingIps({ ips }: { ips: OffendingIpSummary[] }) {
                 <td className="py-2 pr-3 font-mono text-[var(--text)]">{row.ip}</td>
                 <td className="py-2 pr-3">
                   <span
-                    className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-medium ${SEVERITY_STYLE[row.highestSeverity]}`}
+                    className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-medium ${SEVERITY_STYLE[row.highestSeverity]}`}
                   >
-                    <SeverityIcon severity={row.highestSeverity} className="h-3.5 w-3.5" />
+                    <SeverityIcon severity={row.highestSeverity} className="h-4 w-4" />
                     <span>{SEVERITY_LABEL[row.highestSeverity]}</span>
                   </span>
                 </td>

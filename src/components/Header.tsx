@@ -9,7 +9,7 @@ export function Header({ theme, onToggleTheme }: HeaderProps) {
   return (
     <header className="border-b border-[var(--border)] bg-[var(--surface)]">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-3">
           <ShieldIcon className="h-6 w-6 shrink-0 text-[var(--accent)]" />
           <div>
             <h1 className="text-lg font-semibold tracking-tight text-[var(--text)]">LogPeek</h1>
@@ -25,7 +25,7 @@ export function Header({ theme, onToggleTheme }: HeaderProps) {
         <button
           type="button"
           onClick={onToggleTheme}
-          className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-1.5 text-xs font-medium text-[var(--text)] hover:opacity-90"
+          className="inline-flex min-h-9 min-w-9 items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-sm font-medium text-[var(--text)] hover:opacity-90"
           aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
         >
           {theme === 'dark' ? <SunIcon /> : <MoonIcon />}

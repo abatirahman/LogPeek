@@ -32,8 +32,8 @@ function makeResult(overrides: Partial<AnalysisResult> = {}): AnalysisResult {
 }
 
 describe('DropZone states', () => {
-  it('renders idle state with file button and sample log button', () => {
-    render(
+  it('renders idle state with file button, sample log button, and single dashed border', () => {
+    const { container } = render(
       <DropZone
         status="idle"
         progress={null}
@@ -44,6 +44,8 @@ describe('DropZone states', () => {
     );
     expect(screen.getByRole('button', { name: /select log file/i })).toBeTruthy();
     expect(screen.getByRole('button', { name: /load sample log/i })).toBeTruthy();
+    const section = container.querySelector('section[aria-label="Log file input"]');
+    expect(section?.className).not.toContain('border');
   });
 
   it('renders compact bar with file and sample buttons when status is ready', () => {
@@ -79,7 +81,7 @@ describe('DropZone states', () => {
 });
 
 describe('FindingsList, SummaryCards & TopOffendingIps', () => {
-  it('shows clear no-findings message stating it does not prove the server is safe', () => {
+  it('hides severities with count 0 in SummaryCards and shows no-findings message', () => {
     const result = makeResult({ findings: [] });
     render(
       <>
@@ -87,11 +89,35 @@ describe('FindingsList, SummaryCards & TopOffendingIps', () => {
         <FindingsList findings={result.findings} />
       </>,
     );
+    expect(screen.queryByText(/0 High/i)).toBeNull();
+    expect(screen.queryByText(/0 Med/i)).toBeNull();
+    expect(screen.queryByText(/0 Low/i)).toBeNull();
     expect(screen.getByText(/no findings/i)).toBeTruthy();
     expect(screen.getByText(/does not prove the server is safe/i)).toBeTruthy();
   });
 
-  it('renders HTML and Markdown payloads in log fields as inert text', () => {
+  it('shows only non-zero severity counts in SummaryCards', () => {
+    const result = makeResult({
+      findings: [
+        {
+          rule: 'scanner',
+          ip: '203.0.113.55',
+          severity: 'high',
+          firstSeen: Date.UTC(2025, 9, 10, 12, 0, 0),
+          lastSeen: Date.UTC(2025, 9, 10, 12, 1, 0),
+          count: 1,
+          mitre: 'T1595',
+          evidence: [],
+        },
+      ],
+    });
+    render(<SummaryCards result={result} />);
+    expect(screen.getByText(/1 High/i)).toBeTruthy();
+    expect(screen.queryByText(/0 Med/i)).toBeNull();
+    expect(screen.queryByText(/0 Low/i)).toBeNull();
+  });
+
+  it('renders evidence as a table with raw-line toggle and keeps HTML/Markdown payloads as inert text', () => {
     const xssPayload = '<script>alert(1)</script><img src=x onerror=alert(1)> [evil](https://evil.test)';
     const result = makeResult({
       findings: [
@@ -124,6 +150,14 @@ describe('FindingsList, SummaryCards & TopOffendingIps', () => {
     const { container } = render(<FindingsList findings={result.findings} />);
     fireEvent.click(screen.getByRole('button', { name: /show evidence/i }));
 
+    expect(screen.getByRole('columnheader', { name: /line/i })).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: /time \(utc\)/i })).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: /method/i })).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: /path/i })).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: /status/i })).toBeTruthy();
+    expect(screen.getByText('/<img src=x onerror=alert(1)>')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /raw/i }));
     expect(container.querySelector('script')).toBeNull();
     expect(container.querySelector('img')).toBeNull();
     expect(screen.getByText(/<script>alert\(1\)<\/script>/)).toBeTruthy();
@@ -199,7 +233,7 @@ describe('TrafficTimeline', () => {
     const { container } = render(
       <TrafficTimeline
         buckets={[
-          { startTime: day1, endTime: day1 + 3600_000, totalRequests: 10, error4xx5xx: 2, findingEvents: 1 },
+          { startTime: day1, endTime: day1 + 3600_000, totalRequests: 10, error4xx5xx: 2, findingEvents: 3 },
           { startTime: day2, endTime: day2 + 3600_000, totalRequests: 25, error4xx5xx: 5, findingEvents: 0 },
         ]}
       />,
@@ -207,10 +241,40 @@ describe('TrafficTimeline', () => {
 
     expect(screen.getByText('10-10 23:00')).toBeTruthy();
     expect(screen.getByText('10-11 02:30')).toBeTruthy();
+    // Matched-event count replaces presence-only diamonds
+    expect(container.querySelector('polygon')).toBeNull();
+    expect(screen.getByText('3')).toBeTruthy();
+
     const texts = Array.from(container.querySelectorAll('svg text'));
     for (const t of texts) {
       expect(Number(t.getAttribute('font-size'))).toBeGreaterThanOrEqual(12);
     }
+  });
+
+  it('shows per-bucket values on hover and keyboard focus', () => {
+    const day1 = Date.UTC(2025, 9, 10, 12, 0, 0);
+    const { container } = render(
+      <TrafficTimeline
+        buckets={[
+          { startTime: day1, endTime: day1 + 3600_000, totalRequests: 42, error4xx5xx: 7, findingEvents: 3 },
+          { startTime: day1 + 3600_000, endTime: day1 + 7200_000, totalRequests: 15, error4xx5xx: 1, findingEvents: 0 },
+        ]}
+      />,
+    );
+
+    const bucketTriggers = screen.getAllByRole('button', { name: /requests/i });
+    expect(bucketTriggers.length).toBe(2);
+
+    const readout = container.querySelector('[aria-live="polite"]');
+    expect(readout).toBeTruthy();
+
+    fireEvent.focus(bucketTriggers[0]!);
+    expect(readout?.textContent).toMatch(/42 requests/i);
+    expect(readout?.textContent).toMatch(/7 4xx\/5xx/i);
+    expect(readout?.textContent).toMatch(/3 matched/i);
+
+    fireEvent.mouseEnter(bucketTriggers[1]!);
+    expect(readout?.textContent).toMatch(/15 requests/i);
   });
 });
 
@@ -358,6 +422,89 @@ describe('NginxRulesPanel, ExportPanel, and Worker onerror', () => {
       const alert = await screen.findByRole('alert');
       expect(alert.textContent).toMatch(/worker failed/i);
       expect(screen.queryByText(/Analyzing log in browser worker/i)).toBeNull();
+    } finally {
+      globalThis.Worker = originalWorker;
+    }
+  });
+
+  it('renders empty state below drop zone with rules from DETECTION_CONFIG and supported log format example', () => {
+    render(<App />);
+    expect(screen.getByText(/brute-force/i)).toBeTruthy();
+    expect(screen.getByText(/sensitive path/i)).toBeTruthy();
+    expect(screen.getByText(/automated scanner/i)).toBeTruthy();
+    expect(screen.getByText(/10 POST/)).toBeTruthy();
+    expect(screen.getByText(/30 404/)).toBeTruthy();
+    expect(screen.getByText(/combined access log format/i)).toBeTruthy();
+    expect(screen.getByText(/203\.0\.113\.10 - -/)).toBeTruthy();
+  });
+
+  it('renders results in order: summary, findings, top IPs, timeline, deny rules, export', async () => {
+    const originalWorker = globalThis.Worker;
+    const sampleResult = makeResult({
+      findings: [
+        {
+          rule: 'scanner',
+          ip: '203.0.113.45',
+          severity: 'high',
+          firstSeen: Date.UTC(2025, 9, 10, 12, 0, 0),
+          lastSeen: Date.UTC(2025, 9, 10, 12, 1, 0),
+          count: 1,
+          mitre: 'T1595',
+          evidence: [],
+        },
+      ],
+      topOffendingIps: [
+        {
+          ip: '203.0.113.45',
+          totalRequests: 10,
+          findingCount: 1,
+          highestSeverity: 'high',
+          rules: ['scanner'],
+        },
+      ],
+      timeline: [
+        {
+          startTime: Date.UTC(2025, 9, 10, 12, 0, 0),
+          endTime: Date.UTC(2025, 9, 10, 12, 5, 0),
+          totalRequests: 10,
+          error4xx5xx: 2,
+          findingEvents: 1,
+        },
+      ],
+    });
+
+    class MockWorker {
+      onmessage: ((e: MessageEvent) => void) | null = null;
+      onerror: ((e: Event) => void) | null = null;
+      onmessageerror: ((e: Event) => void) | null = null;
+      postMessage(msg: { jobId: string }) {
+        setTimeout(() => {
+          this.onmessage?.({
+            data: { type: 'complete', jobId: msg.jobId, result: sampleResult },
+          } as MessageEvent);
+        }, 0);
+      }
+      terminate() {}
+    }
+    globalThis.Worker = MockWorker as unknown as typeof Worker;
+
+    try {
+      const { container } = render(<App />);
+      fireEvent.click(screen.getByRole('button', { name: /load sample log/i }));
+      await screen.findByRole('region', { name: /analysis summary/i });
+
+      const sections = Array.from(container.querySelectorAll('main section[aria-label]')).map(
+        (el) => el.getAttribute('aria-label'),
+      );
+      expect(sections).toEqual([
+        'Log file input',
+        'Analysis summary',
+        'Findings',
+        'Top offending IPs',
+        'Traffic timeline',
+        'Nginx deny rules',
+        'Markdown export',
+      ]);
     } finally {
       globalThis.Worker = originalWorker;
     }

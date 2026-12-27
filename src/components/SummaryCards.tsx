@@ -13,54 +13,68 @@ export function SummaryCards({ result }: { result: AnalysisResult }) {
   const highCount = result.findings.filter((f) => f.severity === 'high').length;
   const mediumCount = result.findings.filter((f) => f.severity === 'medium').length;
   const lowCount = result.findings.filter((f) => f.severity === 'low').length;
+  const totalFindings = highCount + mediumCount + lowCount;
 
   return (
-    <section aria-label="Analysis summary" className="space-y-3">
+    <section
+      aria-label="Analysis summary"
+      className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-3 space-y-2"
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs text-[var(--text-muted)]">
         <span>
-          File: <strong className="font-mono text-[var(--text)]">{result.fileName}</strong>
+          File: <strong className="font-mono text-sm font-semibold text-[var(--text)]">{result.fileName}</strong>
         </span>
-        <span className="font-mono">{formatUtcRange(result.firstSeen, result.lastSeen)}</span>
+        <span className="font-mono tabular-nums">{formatUtcRange(result.firstSeen, result.lastSeen)}</span>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
-          <p className="text-xs text-[var(--text-muted)]">Parsed lines</p>
-          <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-[var(--text)]">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-[var(--border)] pt-2 text-sm">
+        <div className="flex items-baseline gap-2">
+          <span className="text-[var(--text-muted)]">Parsed</span>
+          <span className="font-mono font-semibold tabular-nums text-[var(--text)]">
             {formatCount(result.parsedLines)}
-          </p>
+          </span>
         </div>
 
-        <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
-          <p className="text-xs text-[var(--text-muted)]">Malformed skipped</p>
-          <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-[var(--text)]">
+        <div className="flex items-baseline gap-2">
+          <span className="text-[var(--text-muted)]">Skipped</span>
+          <span className="font-mono font-semibold tabular-nums text-[var(--text)]">
             {formatCount(result.malformedLines)}
-          </p>
+          </span>
         </div>
 
-        <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
-          <p className="text-xs text-[var(--text-muted)]">Unique IPs</p>
-          <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-[var(--text)]">
+        <div className="flex items-baseline gap-2">
+          <span className="text-[var(--text-muted)]">Unique IPs</span>
+          <span className="font-mono font-semibold tabular-nums text-[var(--text)]">
             {formatCount(result.uniqueIps)}
-          </p>
+          </span>
         </div>
 
-        <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
-          <p className="text-xs text-[var(--text-muted)]">Findings</p>
-          <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-xs tabular-nums">
-            <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 bg-[var(--sev-high-bg)] text-[var(--sev-high-fg)]">
-              <SeverityIcon severity="high" className="h-3.5 w-3.5" />
-              <span>{formatCount(highCount)} High</span>
-            </span>
-            <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 bg-[var(--sev-medium-bg)] text-[var(--sev-medium-fg)]">
-              <SeverityIcon severity="medium" className="h-3.5 w-3.5" />
-              <span>{formatCount(mediumCount)} Med</span>
-            </span>
-            <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 bg-[var(--sev-low-bg)] text-[var(--sev-low-fg)]">
-              <SeverityIcon severity="low" className="h-3.5 w-3.5" />
-              <span>{formatCount(lowCount)} Low</span>
-            </span>
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[var(--text-muted)]">Findings</span>
+          {totalFindings === 0 ? (
+            <span className="font-mono font-semibold tabular-nums text-[var(--text)]">0</span>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2 font-mono text-sm tabular-nums">
+              {highCount > 0 && (
+                <span className="inline-flex items-center gap-1 rounded border border-[var(--sev-high-border)] bg-[var(--sev-high-bg)] px-2 py-0.5 font-semibold text-[var(--sev-high-fg)]">
+                  <SeverityIcon severity="high" className="h-4 w-4" />
+                  <span>{formatCount(highCount)} High</span>
+                </span>
+              )}
+              {mediumCount > 0 && (
+                <span className="inline-flex items-center gap-1 rounded border border-[var(--sev-medium-border)] bg-[var(--sev-medium-bg)] px-2 py-0.5 font-semibold text-[var(--sev-medium-fg)]">
+                  <SeverityIcon severity="medium" className="h-4 w-4" />
+                  <span>{formatCount(mediumCount)} Med</span>
+                </span>
+              )}
+              {lowCount > 0 && (
+                <span className="inline-flex items-center gap-1 rounded border border-[var(--sev-low-border)] bg-[var(--sev-low-bg)] px-2 py-0.5 font-semibold text-[var(--sev-low-fg)]">
+                  <SeverityIcon severity="low" className="h-4 w-4" />
+                  <span>{formatCount(lowCount)} Low</span>
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </section>

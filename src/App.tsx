@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DropZone } from './components/DropZone';
+import { EmptyState } from './components/EmptyState';
 import { ExportPanel } from './components/ExportPanel';
 import { FindingsList } from './components/FindingsList';
 import { Header } from './components/Header';
@@ -185,12 +186,14 @@ export default function App() {
           </div>
         )}
 
+        {status !== 'analyzing' && !result && <EmptyState />}
+
         {status === 'ready' && result && (
-          <div className="space-y-6">
+          <div className="space-y-4">
             <SummaryCards result={result} />
-            <TrafficTimeline buckets={result.timeline} />
-            <TopOffendingIps ips={result.topOffendingIps} />
             <FindingsList findings={result.findings} />
+            <TopOffendingIps ips={result.topOffendingIps} />
+            <TrafficTimeline buckets={result.timeline} />
             <NginxRulesPanel
               candidates={candidates}
               excludedPrivateCount={excludedPrivateCount}

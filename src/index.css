@@ -28,9 +28,9 @@
   --ok-fg: #166534;
   --ok-border: #86efac;
 
-  --chart-total: #3b82f6;
+  --chart-total: #1d4ed8;
   --chart-error: #d97706;
-  --chart-finding: #dc2626;
+  --chart-finding: #991b1b;
 }
 
 [data-theme="dark"] {
@@ -63,7 +63,7 @@
 
   --chart-total: #60a5fa;
   --chart-error: #fbbf24;
-  --chart-finding: #f87171;
+  --chart-finding: #fecaca;
 }
 
 html,
@@ -71,6 +71,8 @@ body {
   background-color: var(--bg);
   color: var(--text);
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
 }
