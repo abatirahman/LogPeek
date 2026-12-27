@@ -6,10 +6,11 @@ describe('safeDecodeURIComponent', () => {
     expect(safeDecodeURIComponent('/%2e%2e/%2e%2e/etc/passwd')).toBe('/../../etc/passwd');
   });
 
-  it('does not throw on invalid percent-encoding', () => {
+  it('does not throw on invalid percent-encoding and decodes ASCII escapes in failing runs', () => {
     expect(() => safeDecodeURIComponent('/%E0%A4%A')).not.toThrow();
     expect(() => safeDecodeURIComponent('/%ZZ/test%2')).not.toThrow();
     expect(safeDecodeURIComponent('/%ZZ/test%2')).toBe('/%ZZ/test%2');
+    expect(safeDecodeURIComponent('/%2e%2e%2f%ff')).toBe('/../%ff');
   });
 });
 
@@ -96,5 +97,73 @@ describe('parseLine', () => {
     const entry = parseLine(raw, 7);
     expect(entry).not.toBeNull();
     expect(entry?.path).toBe('/%E0%A4%A?q=%ZZ');
+  });
+
+  it('accepts a remote_user containing spaces', () => {
+    const raw =
+      '203.0.113.10 - john doe [10/Oct/2025:13:55:36 +0000] "GET /admin HTTP/1.1" 200 120 "-" "Mozilla/5.0"';
+    const entry = parseLine(raw, 8);
+    expect(entry).not.toBeNull();
+    expect(entry?.ip).toBe('203.0.113.10');
+    expect(entry?.method).toBe('GET');
+    expect(entry?.path).toBe('/admin');
+  });
+
+  it('keeps lines whose request is "-", empty, or a single token', () => {
+    const dashReq =
+      '203.0.113.10 - - [10/Oct/2025:13:55:36 +0000] "-" 400 0 "-" "-"';
+    const emptyReq =
+      '203.0.113.10 - - [10/Oct/2025:13:55:36 +0000] "" 400 0 "-" "-"';
+    const singleTokenReq =
+      '203.0.113.10 - - [10/Oct/2025:13:55:36 +0000] "\\x16\\x03\\x01" 400 0 "-" "-"';
+
+    const e1 = parseLine(dashReq, 9);
+    expect(e1).not.toBeNull();
+    expect(e1?.method).toBe('-');
+    expect(e1?.path).toBe('-');
+
+    const e2 = parseLine(emptyReq, 10);
+    expect(e2).not.toBeNull();
+    expect(e2?.method).toBe('-');
+    expect(e2?.path).toBe('');
+
+    const e3 = parseLine(singleTokenReq, 11);
+    expect(e3).not.toBeNull();
+    expect(e3?.method).toBe('-');
+    expect(e3?.path).toBe('\\x16\\x03\\x01');
+  });
+
+  it('preserves unencoded spaces in path and strips trailing HTTP/x.y', () => {
+    const raw =
+      '203.0.113.10 - - [10/Oct/2025:13:55:36 +0000] "GET /search?q=hello world&x=1 HTTP/1.1" 200 500 "-" "Mozilla/5.0"';
+    const entry = parseLine(raw, 12);
+    expect(entry).not.toBeNull();
+    expect(entry?.method).toBe('GET');
+    expect(entry?.path).toBe('/search?q=hello world&x=1');
+  });
+
+  it('allows extra fields after userAgent without using them as client IP', () => {
+    const raw =
+      '203.0.113.10 - - [10/Oct/2025:13:55:36 +0000] "GET /index.html HTTP/1.1" 200 512 "-" "Mozilla/5.0" "198.51.100.77"';
+    const entry = parseLine(raw, 13);
+    expect(entry).not.toBeNull();
+    expect(entry?.ip).toBe('203.0.113.10');
+    expect(entry?.userAgent).toBe('Mozilla/5.0');
+  });
+
+  it('handles a 100,000-character line quickly without catastrophic backtracking', () => {
+    const longPath = '/a'.repeat(50_000);
+    const validLong = `203.0.113.10 - - [10/Oct/2025:13:55:36 +0000] "GET ${longPath} HTTP/1.1" 200 100 "-" "UA"`;
+    const malformedLong = `203.0.113.10 - ${'user '.repeat(20_000)} no-bracket-here`;
+
+    const start = performance.now();
+    const validEntry = parseLine(validLong, 14);
+    const malformedEntry = parseLine(malformedLong, 15);
+    const elapsedMs = performance.now() - start;
+
+    expect(validEntry).not.toBeNull();
+    expect(validEntry?.path).toBe(longPath);
+    expect(malformedEntry).toBeNull();
+    expect(elapsedMs).toBeLessThan(200);
   });
 });
