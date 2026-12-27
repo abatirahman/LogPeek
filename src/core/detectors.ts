@@ -1,6 +1,7 @@
 import { DETECTION_CONFIG } from '../config/rules';
 import type { Finding, LogEntry, Severity } from '../types/log';
 import { safeDecodeURIComponent } from './parser';
+import type { MatchedTimelineEvent } from './timeline';
 
 const MAX_EVIDENCE_PER_FINDING = 100;
 
@@ -133,7 +134,12 @@ function isSensitiveTarget(decodedPath: string, pathname: string): boolean {
   return false;
 }
 
-function detectBruteForceForIp(ip: string, items: DecodedEntry[]): Finding | null {
+type DetectorOutput = {
+  finding: Finding;
+  matchedEntries: LogEntry[];
+};
+
+function detectBruteForceForIp(ip: string, items: DecodedEntry[]): DetectorOutput | null {
   const { windowMs, postThreshold, authStatusThreshold, authStatuses, mitre } =
     DETECTION_CONFIG.bruteForce;
 
@@ -158,10 +164,13 @@ function detectBruteForceForIp(ip: string, items: DecodedEntry[]): Finding | nul
 
   const combined = deduplicateSorted([...triggeredPosts, ...triggeredAuth]);
   const severity: Severity = combined.length >= 50 ? 'high' : 'medium';
-  return buildFinding('brute-force', ip, severity, combined, mitre);
+  return {
+    finding: buildFinding('brute-force', ip, severity, combined, mitre),
+    matchedEntries: combined,
+  };
 }
 
-function detectSensitivePathForIp(ip: string, items: DecodedEntry[]): Finding | null {
+function detectSensitivePathForIp(ip: string, items: DecodedEntry[]): DetectorOutput | null {
   const matched: DecodedEntry[] = [];
   const highExposureEntries: LogEntry[] = [];
 
@@ -191,17 +200,21 @@ function detectSensitivePathForIp(ip: string, items: DecodedEntry[]): Finding | 
     severity = 'low';
   }
 
-  return buildFinding(
-    'sensitive-path',
-    ip,
-    severity,
-    matched.map((m) => m.entry),
-    DETECTION_CONFIG.sensitivePath.mitre,
-    highExposureEntries,
-  );
+  const matchedEntries = matched.map((m) => m.entry);
+  return {
+    finding: buildFinding(
+      'sensitive-path',
+      ip,
+      severity,
+      matchedEntries,
+      DETECTION_CONFIG.sensitivePath.mitre,
+      highExposureEntries,
+    ),
+    matchedEntries,
+  };
 }
 
-function detectScannerForIp(ip: string, items: DecodedEntry[]): Finding | null {
+function detectScannerForIp(ip: string, items: DecodedEntry[]): DetectorOutput | null {
   const { userAgentTokens, notFoundWindowMs, notFoundThreshold, mitre } =
     DETECTION_CONFIG.scanner;
 
@@ -226,15 +239,21 @@ function detectScannerForIp(ip: string, items: DecodedEntry[]): Finding | null {
 
   const combined = deduplicateSorted([...uaMatches, ...floodMatches]);
   const severity: Severity = uaMatches.length > 0 || floodMatches.length >= 100 ? 'high' : 'medium';
-  return buildFinding('scanner', ip, severity, combined, mitre);
+  return {
+    finding: buildFinding('scanner', ip, severity, combined, mitre),
+    matchedEntries: combined,
+  };
 }
 
 /**
- * Runs all detection rules against parsed log entries.
- * Decodes paths safely and sorts entries by timestamp before evaluation.
+ * Runs all detection rules and returns both findings (capped evidence) and
+ * deduplicated matched line/time pairs for accurate timeline aggregation.
  */
-export function detect(entries: LogEntry[]): Finding[] {
-  if (entries.length === 0) return [];
+export function detectWithTimeline(entries: LogEntry[]): {
+  findings: Finding[];
+  matchedEvents: MatchedTimelineEvent[];
+} {
+  if (entries.length === 0) return { findings: [], matchedEvents: [] };
 
   const sorted = [...entries].sort((a, b) => a.time - b.time || a.line - b.line);
   const byIp = new Map<string, DecodedEntry[]>();
@@ -252,15 +271,22 @@ export function detect(entries: LogEntry[]): Finding[] {
   }
 
   const findings: Finding[] = [];
+  const matchedByLine = new Map<number, number>();
+
+  const recordOutput = (out: DetectorOutput | null) => {
+    if (!out) return;
+    findings.push(out.finding);
+    for (const ev of out.matchedEntries) {
+      if (!matchedByLine.has(ev.line)) {
+        matchedByLine.set(ev.line, ev.time);
+      }
+    }
+  };
+
   for (const [ip, items] of byIp.entries()) {
-    const bf = detectBruteForceForIp(ip, items);
-    if (bf) findings.push(bf);
-
-    const sp = detectSensitivePathForIp(ip, items);
-    if (sp) findings.push(sp);
-
-    const sc = detectScannerForIp(ip, items);
-    if (sc) findings.push(sc);
+    recordOutput(detectBruteForceForIp(ip, items));
+    recordOutput(detectSensitivePathForIp(ip, items));
+    recordOutput(detectScannerForIp(ip, items));
   }
 
   findings.sort(
@@ -270,5 +296,17 @@ export function detect(entries: LogEntry[]): Finding[] {
       a.firstSeen - b.firstSeen,
   );
 
-  return findings;
+  const matchedEvents: MatchedTimelineEvent[] = Array.from(matchedByLine.entries()).map(
+    ([line, time]) => ({ line, time }),
+  );
+
+  return { findings, matchedEvents };
+}
+
+/**
+ * Runs all detection rules against parsed log entries.
+ * Decodes paths safely and sorts entries by timestamp before evaluation.
+ */
+export function detect(entries: LogEntry[]): Finding[] {
+  return detectWithTimeline(entries).findings;
 }

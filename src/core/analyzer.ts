@@ -8,9 +8,11 @@ import type {
   Severity,
   WorkerErrorCode,
 } from '../types/log';
-import { detect } from './detectors';
+import { detectWithTimeline } from './detectors';
 import { parseLine } from './parser';
 import { buildTimeline } from './timeline';
+
+const MAX_LINE_LENGTH = 64 * 1024;
 
 export class AnalyzeError extends Error {
   readonly code: WorkerErrorCode;
@@ -123,12 +125,19 @@ export async function analyzeStream(
   const ipCounts = new Map<string, number>();
 
   let remainder = '';
+  let discardingOversizedLine = false;
   let bytesRead = 0;
   let totalLines = 0;
   let malformedLines = 0;
   let firstSeen: number | null = null;
   let lastSeen: number | null = null;
   let lineNumber = 0;
+
+  const markMalformedLine = () => {
+    lineNumber++;
+    totalLines++;
+    malformedLines++;
+  };
 
   const processLine = (rawLine: string) => {
     const cleanLine = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
@@ -164,13 +173,44 @@ export async function analyzeStream(
       if (done) break;
 
       bytesRead += value.byteLength;
-      const chunkText = decoder.decode(value, { stream: true });
-      const combined = remainder + chunkText;
-      const lines = combined.split('\n');
-      remainder = lines.pop() ?? '';
+      let chunkText = decoder.decode(value, { stream: true });
 
-      for (const line of lines) {
-        processLine(line);
+      if (discardingOversizedLine) {
+        const nlIdx = chunkText.indexOf('\n');
+        if (nlIdx === -1) {
+          onProgress?.({ bytesRead, totalBytes, linesProcessed: totalLines });
+          continue;
+        }
+        chunkText = chunkText.slice(nlIdx + 1);
+        discardingOversizedLine = false;
+      }
+
+      let start = 0;
+      while (start < chunkText.length) {
+        const nlIdx = chunkText.indexOf('\n', start);
+        if (nlIdx === -1) {
+          const tailSlice = chunkText.slice(start);
+          if (remainder.length + tailSlice.length > MAX_LINE_LENGTH) {
+            markMalformedLine();
+            remainder = '';
+            discardingOversizedLine = true;
+          } else {
+            remainder += tailSlice;
+          }
+          break;
+        }
+
+        const segment = chunkText.slice(start, nlIdx);
+        start = nlIdx + 1;
+
+        if (remainder.length + segment.length > MAX_LINE_LENGTH) {
+          markMalformedLine();
+          remainder = '';
+        } else {
+          const fullLine = remainder + segment;
+          remainder = '';
+          processLine(fullLine);
+        }
       }
 
       onProgress?.({
@@ -181,9 +221,13 @@ export async function analyzeStream(
     }
 
     const tail = decoder.decode();
-    const finalLine = remainder + tail;
-    if (finalLine !== '') {
-      processLine(finalLine);
+    if (!discardingOversizedLine) {
+      const finalLine = remainder + tail;
+      if (finalLine.length > MAX_LINE_LENGTH) {
+        markMalformedLine();
+      } else if (finalLine !== '') {
+        processLine(finalLine);
+      }
     }
   } finally {
     signal?.removeEventListener('abort', onAbort);
@@ -201,9 +245,9 @@ export async function analyzeStream(
     );
   }
 
-  const findings = detect(entries);
+  const { findings, matchedEvents } = detectWithTimeline(entries);
   const topOffendingIps = buildTopOffendingIps(ipCounts, findings);
-  const timeline = buildTimeline(entries, findings);
+  const timeline = buildTimeline(entries, matchedEvents);
 
   return {
     fileName,

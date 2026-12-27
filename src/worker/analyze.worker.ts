@@ -10,6 +10,7 @@ function post(msg: WorkerResponse) {
 
 self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   const req = event.data;
+  const { jobId } = req;
 
   if (req.type === 'cancel') {
     currentController?.abort();
@@ -27,6 +28,7 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
         const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
         post({
           type: 'error',
+          jobId,
           code: 'FILE_TOO_LARGE',
           message: `File "${file.name}" is ${sizeMb} MB, which exceeds the 50 MB limit.`,
         });
@@ -36,10 +38,10 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
       const result = await analyzeStream(file.stream(), file.name, file.size, {
         signal: controller.signal,
         onProgress: (progress) => {
-          post({ type: 'progress', ...progress });
+          post({ type: 'progress', jobId, ...progress });
         },
       });
-      post({ type: 'complete', result });
+      post({ type: 'complete', jobId, result });
       return;
     }
 
@@ -47,17 +49,18 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
       const result = await analyzeText(req.text, req.name, {
         signal: controller.signal,
         onProgress: (progress) => {
-          post({ type: 'progress', ...progress });
+          post({ type: 'progress', jobId, ...progress });
         },
       });
-      post({ type: 'complete', result });
+      post({ type: 'complete', jobId, result });
     }
   } catch (err) {
     if (err instanceof AnalyzeError) {
-      post({ type: 'error', code: err.code, message: err.message });
+      post({ type: 'error', jobId, code: err.code, message: err.message });
     } else {
       post({
         type: 'error',
+        jobId,
         code: 'UNKNOWN',
         message: err instanceof Error ? err.message : 'An unexpected error occurred.',
       });

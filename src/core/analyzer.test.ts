@@ -114,8 +114,8 @@ describe('analyzeStream', () => {
     expect(chunksPulled).toBeLessThanOrEqual(3);
   });
 
-  it('aggregates timeline from all entries rather than capped evidence', async () => {
-    // 150 requests across 3 minutes: all 150 should appear in timeline totalRequests
+  it('aggregates timeline totalRequests and findingEvents from all entries rather than capped evidence', async () => {
+    // 150 requests across 3 minutes: all 150 should appear in timeline totalRequests and findingEvents
     const lines: string[] = [];
     for (let i = 0; i < 150; i++) {
       const min = String(Math.floor(i / 50)).padStart(2, '0');
@@ -126,7 +126,34 @@ describe('analyzeStream', () => {
     const result = await analyzeText(lines.join('\n'), 'timeline.log');
     expect(result.findings[0]?.evidence).toHaveLength(100); // evidence capped at 100
     const timelineTotal = result.timeline.reduce((sum, b) => sum + b.totalRequests, 0);
+    const timelineFindings = result.timeline.reduce((sum, b) => sum + b.findingEvents, 0);
     expect(timelineTotal).toBe(150); // timeline has all 150
+    expect(timelineFindings).toBe(150); // findingEvents also has all 150
+  });
+
+  it('caps line length at 64 KB, counts oversized line as malformed once, and parses following lines', async () => {
+    const hugeLine = `203.0.113.10 - - [10/Oct/2025:12:00:00 +0000] "GET /${'a'.repeat(150_000)} HTTP/1.1" 200 10 "-" "UA"`;
+    const validLine = makeCombinedLine('203.0.113.11', '10/Oct/2025:12:01:00 +0000', '/ok', 200);
+    const bytes = new TextEncoder().encode(`${hugeLine}\n${validLine}\n`);
+
+    // Stream in 16 KB chunks so the oversized line spans ~10 chunks
+    const CHUNK = 16 * 1024;
+    let offset = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (offset >= bytes.byteLength) {
+          controller.close();
+          return;
+        }
+        controller.enqueue(bytes.subarray(offset, offset + CHUNK));
+        offset += CHUNK;
+      },
+    });
+
+    const result = await analyzeStream(stream, 'oversized.log', bytes.byteLength);
+    expect(result.malformedLines).toBe(1);
+    expect(result.parsedLines).toBe(1);
+    expect(result.totalLines).toBe(2);
   });
 
   it('processes a 50,000-line log quickly', async () => {

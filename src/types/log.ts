@@ -63,11 +63,11 @@ export type WorkerErrorCode =
   | 'UNKNOWN';
 
 export type WorkerRequest =
-  | { type: 'analyze-file'; file: File }
-  | { type: 'analyze-text'; text: string; name: string }
-  | { type: 'cancel' };
+  | { type: 'analyze-file'; jobId: string; file: File }
+  | { type: 'analyze-text'; jobId: string; text: string; name: string }
+  | { type: 'cancel'; jobId: string };
 
 export type WorkerResponse =
-  | { type: 'progress'; bytesRead: number; totalBytes: number; linesProcessed: number }
-  | { type: 'complete'; result: AnalysisResult }
-  | { type: 'error'; code: WorkerErrorCode; message: string };
+  | { type: 'progress'; jobId: string; bytesRead: number; totalBytes: number; linesProcessed: number }
+  | { type: 'complete'; jobId: string; result: AnalysisResult }
+  | { type: 'error'; jobId: string; code: WorkerErrorCode; message: string };

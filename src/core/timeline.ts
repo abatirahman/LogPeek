@@ -1,11 +1,16 @@
-import type { Finding, LogEntry, TrafficBucket } from '../types/log';
+import type { LogEntry, TrafficBucket } from '../types/log';
+
+export type MatchedTimelineEvent = {
+  line: number;
+  time: number;
+};
 
 /**
- * Aggregates all parsed log entries into fixed-width time buckets for the traffic timeline.
+ * Aggregates all parsed log entries and all matched finding events into fixed-width time buckets.
  */
 export function buildTimeline(
   entries: LogEntry[],
-  findings: Finding[],
+  matchedEvents: MatchedTimelineEvent[],
   maxBuckets = 24,
 ): TrafficBucket[] {
   if (entries.length === 0) return [];
@@ -41,13 +46,11 @@ export function buildTimeline(
   }
 
   const seenFindingLines = new Set<number>();
-  for (const finding of findings) {
-    for (const ev of finding.evidence) {
-      if (seenFindingLines.has(ev.line)) continue;
-      seenFindingLines.add(ev.line);
-      const idx = Math.min(bucketCount - 1, Math.floor((ev.time - minTime) / bucketSize));
-      buckets[idx]!.findingEvents++;
-    }
+  for (const ev of matchedEvents) {
+    if (seenFindingLines.has(ev.line)) continue;
+    seenFindingLines.add(ev.line);
+    const idx = Math.min(bucketCount - 1, Math.floor((ev.time - minTime) / bucketSize));
+    buckets[idx]!.findingEvents++;
   }
 
   return buckets;

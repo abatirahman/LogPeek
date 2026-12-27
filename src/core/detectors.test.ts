@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LogEntry } from '../types/log';
-import { detect } from './detectors';
+import { detect, detectWithTimeline } from './detectors';
 
 function makeEntry(overrides: Partial<LogEntry> = {}): LogEntry {
   return {
@@ -214,5 +214,26 @@ describe('detect - scanner (T1595)', () => {
       makeEntry({ line: i + 1, time: base + i * 1000, path: `/missing-${i}`, status: 404 }),
     );
     expect(detect(entries).some((f) => f.rule === 'scanner')).toBe(false);
+  });
+});
+
+describe('detectWithTimeline', () => {
+  it('counts each matched line once across multiple rules and exceeds the 100-item evidence cap', () => {
+    const base = Date.UTC(2025, 9, 10, 12, 0, 0);
+    // 120 lines that trigger BOTH sensitive-path (/.env) and scanner (sqlmap UA)
+    const entries = Array.from({ length: 120 }, (_, i) =>
+      makeEntry({
+        line: i + 1,
+        time: base + i * 1000,
+        path: '/.env',
+        status: 404,
+        userAgent: 'sqlmap/1.7',
+      }),
+    );
+
+    const { findings, matchedEvents } = detectWithTimeline(entries);
+    expect(findings.length).toBe(2);
+    expect(findings[0]?.evidence).toHaveLength(100);
+    expect(matchedEvents).toHaveLength(120);
   });
 });
