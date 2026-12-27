@@ -6,7 +6,8 @@ Drop a log file into your browser. LogPeek shows which IP addresses look like th
 
 **[Try the live demo](https://logpeek.vercel.app)** and click **Load sample log**. No file or account needed.
 
-![LogPeek showing three findings from the sample log](docs/screenshot.png)
+<img width="1027" height="538" alt="logpeek_readme" src="https://github.com/user-attachments/assets/bf0d7125-57f6-42eb-a2ca-6ee949001ff3" />
+
 
 ## When to use it
 
