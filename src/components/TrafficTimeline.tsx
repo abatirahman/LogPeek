@@ -1,24 +1,59 @@
+import { useEffect, useRef, useState } from 'react';
+import { formatCount } from '../core/format';
 import type { TrafficBucket } from '../types/log';
 
-function formatShortUtc(ms: number): string {
-  return new Date(ms).toISOString().slice(11, 16);
+function formatAxisLabel(ms: number, includeDate: boolean): string {
+  const iso = new Date(ms).toISOString();
+  return includeDate ? `${iso.slice(5, 10)} ${iso.slice(11, 16)}` : iso.slice(11, 16);
 }
 
 export function TrafficTimeline({ buckets }: { buckets: TrafficBucket[] }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [containerWidth, setContainerWidth] = useState(640);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const updateWidth = () => {
+      if (el.clientWidth > 0) {
+        setContainerWidth(el.clientWidth);
+      }
+    };
+    updateWidth();
+
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width;
+      if (width && width > 0) {
+        setContainerWidth(Math.floor(width));
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   if (buckets.length === 0) return null;
 
-  const width = 680;
-  const height = 180;
-  const padLeft = 40;
-  const padRight = 12;
-  const padTop = 20;
-  const padBottom = 26;
-  const plotW = width - padLeft - padRight;
+  const svgWidth = Math.max(280, containerWidth);
+  const height = 188;
+  const maxTotal = Math.max(1, ...buckets.map((b) => b.totalRequests));
+  const maxLabel = formatCount(maxTotal);
+  const padLeft = Math.max(40, maxLabel.length * 8 + 12);
+  const padRight = 10;
+  const padTop = 22;
+  const padBottom = 28;
+  const plotW = Math.max(100, svgWidth - padLeft - padRight);
   const plotH = height - padTop - padBottom;
 
-  const maxTotal = Math.max(1, ...buckets.map((b) => b.totalRequests));
   const step = plotW / buckets.length;
-  const barW = Math.max(4, Math.min(24, step * 0.7));
+  const barW = Math.max(3, Math.min(26, step * 0.7));
+
+  const firstStart = buckets[0]!.startTime;
+  const lastEnd = buckets[buckets.length - 1]!.endTime;
+  const spansMultipleDays =
+    new Date(firstStart).toISOString().slice(0, 10) !==
+    new Date(lastEnd).toISOString().slice(0, 10);
 
   return (
     <section aria-label="Traffic timeline" className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
@@ -52,12 +87,14 @@ export function TrafficTimeline({ buckets }: { buckets: TrafficBucket[] }) {
         </div>
       </div>
 
-      <div className="w-full overflow-x-auto">
+      <div ref={containerRef} className="w-full">
         <svg
-          viewBox={`0 0 ${width} ${height}`}
-          className="h-44 w-full min-w-[320px]"
+          width={svgWidth}
+          height={height}
+          viewBox={`0 0 ${svgWidth} ${height}`}
+          className="block w-full"
           role="img"
-          aria-label={`Traffic timeline across ${buckets.length} time buckets, peak ${maxTotal} requests`}
+          aria-label={`Traffic timeline across ${buckets.length} time buckets, peak ${maxLabel} requests`}
         >
           <defs>
             <pattern id="error-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
@@ -66,14 +103,13 @@ export function TrafficTimeline({ buckets }: { buckets: TrafficBucket[] }) {
             </pattern>
           </defs>
 
-          {/* Baseline and max guide */}
-          <line x1={padLeft} y1={padTop} x2={width - padRight} y2={padTop} stroke="var(--border)" strokeDasharray="3 3" />
-          <line x1={padLeft} y1={padTop + plotH} x2={width - padRight} y2={padTop + plotH} stroke="var(--border)" />
+          <line x1={padLeft} y1={padTop} x2={svgWidth - padRight} y2={padTop} stroke="var(--border)" strokeDasharray="3 3" />
+          <line x1={padLeft} y1={padTop + plotH} x2={svgWidth - padRight} y2={padTop + plotH} stroke="var(--border)" />
 
-          <text x={padLeft - 6} y={padTop + 4} textAnchor="end" fontSize="10" fill="var(--text-muted)">
-            {maxTotal}
+          <text x={padLeft - 6} y={padTop + 4} textAnchor="end" fontSize="12" fill="var(--text-muted)">
+            {maxLabel}
           </text>
-          <text x={padLeft - 6} y={padTop + plotH} textAnchor="end" fontSize="10" fill="var(--text-muted)">
+          <text x={padLeft - 6} y={padTop + plotH} textAnchor="end" fontSize="12" fill="var(--text-muted)">
             0
           </text>
 
@@ -86,7 +122,7 @@ export function TrafficTimeline({ buckets }: { buckets: TrafficBucket[] }) {
             return (
               <g key={bucket.startTime}>
                 <title>
-                  {`${formatShortUtc(bucket.startTime)}–${formatShortUtc(bucket.endTime)} UTC: ${bucket.totalRequests} requests, ${bucket.error4xx5xx} 4xx/5xx, ${bucket.findingEvents} finding events`}
+                  {`${formatAxisLabel(bucket.startTime, spansMultipleDays)}–${formatAxisLabel(bucket.endTime, spansMultipleDays)} UTC: ${formatCount(bucket.totalRequests)} requests, ${formatCount(bucket.error4xx5xx)} 4xx/5xx, ${formatCount(bucket.findingEvents)} finding events`}
                 </title>
                 <rect
                   x={x}
@@ -111,7 +147,7 @@ export function TrafficTimeline({ buckets }: { buckets: TrafficBucket[] }) {
                 )}
                 {bucket.findingEvents > 0 && (
                   <polygon
-                    points={`${xCenter},${padTop - 12} ${xCenter + 4.5},${padTop - 7.5} ${xCenter},${padTop - 3} ${xCenter - 4.5},${padTop - 7.5}`}
+                    points={`${xCenter},${padTop - 13} ${xCenter + 4.5},${padTop - 8.5} ${xCenter},${padTop - 4} ${xCenter - 4.5},${padTop - 8.5}`}
                     fill="var(--chart-finding)"
                   />
                 )}
@@ -119,11 +155,11 @@ export function TrafficTimeline({ buckets }: { buckets: TrafficBucket[] }) {
             );
           })}
 
-          <text x={padLeft} y={height - 6} textAnchor="start" fontSize="10" fill="var(--text-muted)">
-            {formatShortUtc(buckets[0]!.startTime)}
+          <text x={padLeft} y={height - 6} textAnchor="start" fontSize="12" fill="var(--text-muted)">
+            {formatAxisLabel(firstStart, spansMultipleDays)}
           </text>
-          <text x={width - padRight} y={height - 6} textAnchor="end" fontSize="10" fill="var(--text-muted)">
-            {formatShortUtc(buckets[buckets.length - 1]!.endTime)}
+          <text x={svgWidth - padRight} y={height - 6} textAnchor="end" fontSize="12" fill="var(--text-muted)">
+            {formatAxisLabel(lastEnd, spansMultipleDays)}
           </text>
         </svg>
       </div>

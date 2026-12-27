@@ -1,3 +1,4 @@
+import { formatCount } from '../core/format';
 import type { AnalysisResult } from '../types/log';
 import { SeverityIcon } from './Icons';
 
@@ -26,21 +27,21 @@ export function SummaryCards({ result }: { result: AnalysisResult }) {
         <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
           <p className="text-xs text-[var(--text-muted)]">Parsed lines</p>
           <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-[var(--text)]">
-            {result.parsedLines.toLocaleString()}
+            {formatCount(result.parsedLines)}
           </p>
         </div>
 
         <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
           <p className="text-xs text-[var(--text-muted)]">Malformed skipped</p>
           <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-[var(--text)]">
-            {result.malformedLines.toLocaleString()}
+            {formatCount(result.malformedLines)}
           </p>
         </div>
 
         <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
           <p className="text-xs text-[var(--text-muted)]">Unique IPs</p>
           <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-[var(--text)]">
-            {result.uniqueIps.toLocaleString()}
+            {formatCount(result.uniqueIps)}
           </p>
         </div>
 
@@ -49,15 +50,15 @@ export function SummaryCards({ result }: { result: AnalysisResult }) {
           <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-xs tabular-nums">
             <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 bg-[var(--sev-high-bg)] text-[var(--sev-high-fg)]">
               <SeverityIcon severity="high" className="h-3.5 w-3.5" />
-              <span>{highCount} High</span>
+              <span>{formatCount(highCount)} High</span>
             </span>
             <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 bg-[var(--sev-medium-bg)] text-[var(--sev-medium-fg)]">
               <SeverityIcon severity="medium" className="h-3.5 w-3.5" />
-              <span>{mediumCount} Med</span>
+              <span>{formatCount(mediumCount)} Med</span>
             </span>
             <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 bg-[var(--sev-low-bg)] text-[var(--sev-low-fg)]">
               <SeverityIcon severity="low" className="h-3.5 w-3.5" />
-              <span>{lowCount} Low</span>
+              <span>{formatCount(lowCount)} Low</span>
             </span>
           </div>
         </div>

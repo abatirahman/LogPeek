@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { formatCount } from '../core/format';
 import { UploadIcon } from './Icons';
 
 type DropZoneProps = {
@@ -32,7 +33,7 @@ export function DropZone({
       : 0;
 
   return (
-    <section aria-label="Log file input" className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-6">
+    <section aria-label="Log file input" className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
       <input
         ref={inputRef}
         type="file"
@@ -52,7 +53,7 @@ export function DropZone({
               Analyzing log in browser worker... {pct}%
             </span>
             <span className="font-mono text-xs tabular-nums text-[var(--text-muted)]">
-              {(progress?.linesProcessed ?? 0).toLocaleString()} lines
+              {formatCount(progress?.linesProcessed ?? 0)} lines
             </span>
           </div>
           <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
@@ -68,6 +69,45 @@ export function DropZone({
               className="rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-1.5 text-xs font-medium text-[var(--text)] hover:opacity-90"
             >
               Cancel
+            </button>
+          </div>
+        </div>
+      ) : status === 'ready' ? (
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            handleFiles(e.dataTransfer.files);
+          }}
+          className={`flex flex-wrap items-center justify-between gap-3 rounded-md border border-dashed px-3 py-2.5 transition-colors ${
+            dragging
+              ? 'border-[var(--accent)] bg-[var(--surface-muted)]'
+              : 'border-[var(--border)] bg-[var(--bg)]'
+          }`}
+        >
+          <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
+            <UploadIcon className="h-4 w-4 shrink-0" />
+            <span>Drop another log file here, or select a new file.</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => inputRef.current?.click()}
+              className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-contrast)] hover:bg-[var(--accent-hover)]"
+            >
+              Select log file
+            </button>
+            <button
+              type="button"
+              onClick={onLoadSample}
+              className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--text)] hover:bg-[var(--surface-muted)]"
+            >
+              Load sample log
             </button>
           </div>
         </div>

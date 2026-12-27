@@ -5,6 +5,8 @@ import type { AnalysisResult } from '../types/log';
 import { DropZone } from './DropZone';
 import { FindingsList } from './FindingsList';
 import { SummaryCards } from './SummaryCards';
+import { TopOffendingIps } from './TopOffendingIps';
+import { TrafficTimeline } from './TrafficTimeline';
 
 afterEach(() => {
   cleanup();
@@ -41,6 +43,21 @@ describe('DropZone states', () => {
     expect(screen.getByRole('button', { name: /load sample log/i })).toBeTruthy();
   });
 
+  it('renders compact bar with file and sample buttons when status is ready', () => {
+    render(
+      <DropZone
+        status="ready"
+        progress={null}
+        onFileSelect={vi.fn()}
+        onLoadSample={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /select log file/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /load sample log/i })).toBeTruthy();
+    expect(screen.queryByText(/Drop an Nginx or Apache combined access log here/i)).toBeNull();
+  });
+
   it('renders progress state with cancel button that triggers onCancel', () => {
     const onCancel = vi.fn();
     render(
@@ -58,7 +75,7 @@ describe('DropZone states', () => {
   });
 });
 
-describe('FindingsList & SummaryCards', () => {
+describe('FindingsList, SummaryCards & TopOffendingIps', () => {
   it('shows clear no-findings message stating it does not prove the server is safe', () => {
     const result = makeResult({ findings: [] });
     render(
@@ -109,7 +126,7 @@ describe('FindingsList & SummaryCards', () => {
     expect(screen.getByText(/<script>alert\(1\)<\/script>/)).toBeTruthy();
   });
 
-  it('shows "needs checking" (never "leaked") for 2xx .env/.git hits and "showing 100 of N" for capped evidence', () => {
+  it('shows "needs checking" (never "leaked") for 2xx .env/.git hits, "showing 100 of N", and focusable evidence box', () => {
     const evidence = Array.from({ length: 100 }, (_, i) => ({
       line: i + 1,
       ip: '198.51.100.22',
@@ -146,5 +163,50 @@ describe('FindingsList & SummaryCards', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /show evidence/i }));
     expect(screen.getByText(/showing 100 of 150/i)).toBeTruthy();
+
+    const evidenceBox = screen.getByRole('region', { name: /evidence log lines/i });
+    expect(evidenceBox.getAttribute('tabindex')).toBe('0');
+  });
+
+  it('formats counts with en-US grouping and uses shared readable rule labels in TopOffendingIps', () => {
+    render(
+      <TopOffendingIps
+        ips={[
+          {
+            ip: '203.0.113.45',
+            totalRequests: 1250,
+            findingCount: 2,
+            highestSeverity: 'high',
+            rules: ['brute-force', 'scanner'],
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getAllByText('1,250').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Suspected brute-force/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Automated scanner/i).length).toBeGreaterThan(0);
+  });
+});
+
+describe('TrafficTimeline', () => {
+  it('includes dates in axis labels when log spans multiple days and uses >= 12px text', () => {
+    const day1 = Date.UTC(2025, 9, 10, 23, 0, 0);
+    const day2 = Date.UTC(2025, 9, 11, 1, 30, 0);
+    const { container } = render(
+      <TrafficTimeline
+        buckets={[
+          { startTime: day1, endTime: day1 + 3600_000, totalRequests: 10, error4xx5xx: 2, findingEvents: 1 },
+          { startTime: day2, endTime: day2 + 3600_000, totalRequests: 25, error4xx5xx: 5, findingEvents: 0 },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText('10-10 23:00')).toBeTruthy();
+    expect(screen.getByText('10-11 02:30')).toBeTruthy();
+    const texts = Array.from(container.querySelectorAll('svg text'));
+    for (const t of texts) {
+      expect(Number(t.getAttribute('font-size'))).toBeGreaterThanOrEqual(12);
+    }
   });
 });

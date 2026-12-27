@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { formatCount, RULE_LABELS } from '../core/format';
 import type { Finding } from '../types/log';
 import { CheckCircleIcon, ChevronIcon, SeverityIcon } from './Icons';
 
@@ -15,27 +16,30 @@ const SEVERITY_STYLE = {
 } as const;
 
 function describeFinding(finding: Finding): { title: string; summary: string } {
+  const baseLabel = RULE_LABELS[finding.rule];
+  const countText = formatCount(finding.count);
+
   if (finding.rule === 'brute-force') {
     return {
-      title: 'Suspected brute-force attempts',
-      summary: `${finding.count} suspected login or auth-failure attempts observed from ${finding.ip}.`,
+      title: `${baseLabel} attempts`,
+      summary: `${countText} suspected login or auth-failure attempts observed from ${finding.ip}.`,
     };
   }
   if (finding.rule === 'sensitive-path') {
     if (finding.severity === 'high') {
       return {
-        title: 'Sensitive path access attempts (needs checking)',
-        summary: `${finding.count} sensitive-path attempts from ${finding.ip}, including a 2xx response on .env or .git that needs checking.`,
+        title: `${baseLabel} attempts (needs checking)`,
+        summary: `${countText} sensitive-path attempts from ${finding.ip}, including a 2xx response on .env or .git that needs checking.`,
       };
     }
     return {
-      title: 'Sensitive path probe attempts',
-      summary: `${finding.count} sensitive-path or traversal probe attempts observed from ${finding.ip}.`,
+      title: `${baseLabel} attempts`,
+      summary: `${countText} sensitive-path or traversal probe attempts observed from ${finding.ip}.`,
     };
   }
   return {
-    title: 'Automated scanner attempts',
-    summary: `${finding.count} scanner-signature or rapid 404 probe attempts observed from ${finding.ip}.`,
+    title: `${baseLabel} attempts`,
+    summary: `${countText} scanner-signature or rapid 404 probe attempts observed from ${finding.ip}.`,
   };
 }
 
@@ -78,14 +82,21 @@ function FindingCard({ finding }: { finding: Finding }) {
         <div className="mt-3 space-y-2 border-t border-[var(--border)] pt-3">
           {isCapped && (
             <p className="text-xs font-medium text-[var(--text-muted)]">
-              Showing {finding.evidence.length} of {finding.count} matched lines.
+              Showing {formatCount(finding.evidence.length)} of {formatCount(finding.count)} matched lines.
             </p>
           )}
-          <div className="max-h-64 overflow-auto rounded border border-[var(--border)] bg-[var(--bg)] p-2">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label={`Evidence log lines for ${finding.ip} (${title})`}
+            className="max-h-64 overflow-auto rounded border border-[var(--border)] bg-[var(--bg)] p-2"
+          >
             <ul className="space-y-1 font-mono text-xs text-[var(--text)]">
               {finding.evidence.map((ev) => (
                 <li key={ev.line} className="break-all">
-                  <span className="mr-2 select-none text-[var(--text-muted)]">L{ev.line}:</span>
+                  <span className="mr-2 select-none text-[var(--text-muted)]">
+                    L{formatCount(ev.line)}:
+                  </span>
                   <span>{ev.raw}</span>
                 </li>
               ))}
@@ -121,7 +132,7 @@ export function FindingsList({ findings }: { findings: Finding[] }) {
   return (
     <section aria-label="Findings" className="space-y-3">
       <h2 className="text-sm font-semibold text-[var(--text)]">
-        Findings ({findings.length})
+        Findings ({formatCount(findings.length)})
       </h2>
       <div className="space-y-3">
         {findings.map((finding) => (
