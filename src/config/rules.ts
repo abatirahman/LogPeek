@@ -11,7 +11,11 @@ export const DETECTION_CONFIG = {
   },
   sensitivePath: {
     mitre: 'T1595',
-    exactOrPrefixPaths: ['/.env', '/.git/', '/wp-login.php', '/phpmyadmin'] as const,
+    envSegment: '.env',
+    gitSegment: '.git',
+    wpLoginPath: '/wp-login.php',
+    phpMyAdminPath: '/phpmyadmin',
+    traversalTokens: ['../', '..\\'] as const,
   },
   scanner: {
     mitre: 'T1595',

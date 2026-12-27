@@ -117,6 +117,67 @@ describe('detect - sensitive-path (T1595)', () => {
     expect(sp?.count).toBe(3);
     expect(sp?.severity).toBe('medium');
   });
+
+  it('matches .env, .env.<suffix>, and .git as any path segment, but not .environment or .github', () => {
+    const hits = [
+      makeEntry({ line: 1, ip: '203.0.113.10', path: '/backend/.env', status: 404 }),
+      makeEntry({ line: 2, ip: '203.0.113.10', path: '/.env.production', status: 200 }),
+      makeEntry({ line: 3, ip: '203.0.113.10', path: '/api/.git/config', status: 403 }),
+    ];
+    const spHit = detect(hits).find((f) => f.rule === 'sensitive-path');
+    expect(spHit).toBeDefined();
+    expect(spHit?.count).toBe(3);
+    expect(spHit?.severity).toBe('high');
+
+    const nonHits = [
+      makeEntry({ line: 4, ip: '203.0.113.11', path: '/.environment', status: 200 }),
+      makeEntry({ line: 5, ip: '203.0.113.11', path: '/.github/workflows/ci.yml', status: 200 }),
+    ];
+    expect(detect(nonHits).some((f) => f.rule === 'sensitive-path')).toBe(false);
+  });
+
+  it('always includes 2xx .env/.git hits in the 100-item evidence cap and keeps evidence sorted by time', () => {
+    const base = Date.UTC(2025, 9, 10, 12, 0, 0);
+    const entries: LogEntry[] = [];
+    // 105 earlier 404 /phpmyadmin hits
+    for (let i = 0; i < 105; i++) {
+      entries.push(
+        makeEntry({
+          line: i + 1,
+          time: base + i * 1000,
+          path: '/phpmyadmin',
+          status: 404,
+        }),
+      );
+    }
+    // 2 later 200 /.env and /.git/config hits
+    const envHit = makeEntry({
+      line: 200,
+      time: base + 200_000,
+      path: '/backend/.env',
+      status: 200,
+    });
+    const gitHit = makeEntry({
+      line: 201,
+      time: base + 201_000,
+      path: '/api/.git/HEAD',
+      status: 200,
+    });
+    entries.push(gitHit, envHit); // intentionally out of order
+
+    const sp = detect(entries).find((f) => f.rule === 'sensitive-path');
+    expect(sp).toBeDefined();
+    expect(sp?.severity).toBe('high');
+    expect(sp?.count).toBe(107);
+    expect(sp?.evidence).toHaveLength(100);
+    expect(sp?.evidence.some((e) => e.line === 200)).toBe(true);
+    expect(sp?.evidence.some((e) => e.line === 201)).toBe(true);
+
+    // Verify evidence is sorted by time
+    for (let i = 1; i < (sp?.evidence.length ?? 0); i++) {
+      expect(sp!.evidence[i]!.time).toBeGreaterThanOrEqual(sp!.evidence[i - 1]!.time);
+    }
+  });
 });
 
 describe('detect - scanner (T1595)', () => {

@@ -78,9 +78,27 @@ function buildFinding(
   severity: Severity,
   evidenceAll: LogEntry[],
   mitre: string,
+  priorityEvidence: LogEntry[] = [],
 ): Finding {
   const firstSeen = evidenceAll[0]!.time;
   const lastSeen = evidenceAll[evidenceAll.length - 1]!.time;
+
+  let evidence: LogEntry[];
+  if (priorityEvidence.length > 0 && evidenceAll.length > MAX_EVIDENCE_PER_FINDING) {
+    const priorityLines = new Set(priorityEvidence.map((e) => e.line));
+    const selected = priorityEvidence.slice(0, MAX_EVIDENCE_PER_FINDING);
+    for (const entry of evidenceAll) {
+      if (selected.length >= MAX_EVIDENCE_PER_FINDING) break;
+      if (!priorityLines.has(entry.line)) {
+        selected.push(entry);
+      }
+    }
+    selected.sort((a, b) => a.time - b.time || a.line - b.line);
+    evidence = selected;
+  } else {
+    evidence = evidenceAll.slice(0, MAX_EVIDENCE_PER_FINDING);
+  }
+
   return {
     rule,
     ip,
@@ -88,7 +106,7 @@ function buildFinding(
     firstSeen,
     lastSeen,
     count: evidenceAll.length,
-    evidence: evidenceAll.slice(0, MAX_EVIDENCE_PER_FINDING),
+    evidence,
     mitre,
   };
 }
@@ -99,14 +117,19 @@ function isLoginPath(pathname: string): boolean {
 }
 
 function isEnvOrGitPath(pathname: string): boolean {
-  return pathname === '/.env' || pathname === '/.git' || pathname.startsWith('/.git/');
+  const { envSegment, gitSegment } = DETECTION_CONFIG.sensitivePath;
+  const segments = pathname.split('/').filter(Boolean);
+  return segments.some(
+    (seg) => seg === envSegment || seg.startsWith(`${envSegment}.`) || seg === gitSegment,
+  );
 }
 
 function isSensitiveTarget(decodedPath: string, pathname: string): boolean {
+  const { wpLoginPath, phpMyAdminPath, traversalTokens } = DETECTION_CONFIG.sensitivePath;
   if (isEnvOrGitPath(pathname)) return true;
-  if (pathname === '/wp-login.php') return true;
-  if (pathname === '/phpmyadmin' || pathname.startsWith('/phpmyadmin/')) return true;
-  if (decodedPath.includes('../') || decodedPath.includes('..\\')) return true;
+  if (pathname === wpLoginPath) return true;
+  if (pathname === phpMyAdminPath || pathname.startsWith(`${phpMyAdminPath}/`)) return true;
+  if (traversalTokens.some((token) => decodedPath.includes(token))) return true;
   return false;
 }
 
@@ -140,7 +163,7 @@ function detectBruteForceForIp(ip: string, items: DecodedEntry[]): Finding | nul
 
 function detectSensitivePathForIp(ip: string, items: DecodedEntry[]): Finding | null {
   const matched: DecodedEntry[] = [];
-  let hasHighExposure = false;
+  const highExposureEntries: LogEntry[] = [];
 
   for (const item of items) {
     if (isSensitiveTarget(item.decodedPath, item.decodedPathname)) {
@@ -150,7 +173,7 @@ function detectSensitivePathForIp(ip: string, items: DecodedEntry[]): Finding | 
         item.entry.status < 300 &&
         isEnvOrGitPath(item.decodedPathname)
       ) {
-        hasHighExposure = true;
+        highExposureEntries.push(item.entry);
       }
     }
   }
@@ -158,12 +181,12 @@ function detectSensitivePathForIp(ip: string, items: DecodedEntry[]): Finding | 
   if (matched.length === 0) return null;
 
   let severity: Severity = 'medium';
-  if (hasHighExposure) {
+  if (highExposureEntries.length > 0) {
     severity = 'high';
   } else if (
     matched.length === 1 &&
     matched[0]!.entry.method === 'GET' &&
-    matched[0]!.decodedPathname === '/wp-login.php'
+    matched[0]!.decodedPathname === DETECTION_CONFIG.sensitivePath.wpLoginPath
   ) {
     severity = 'low';
   }
@@ -174,6 +197,7 @@ function detectSensitivePathForIp(ip: string, items: DecodedEntry[]): Finding | 
     severity,
     matched.map((m) => m.entry),
     DETECTION_CONFIG.sensitivePath.mitre,
+    highExposureEntries,
   );
 }
 
