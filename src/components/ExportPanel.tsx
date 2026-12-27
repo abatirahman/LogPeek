@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { generateMarkdownReport } from '../core/markdownExport';
 import type { AnalysisResult } from '../types/log';
 
@@ -9,6 +9,10 @@ type ExportPanelProps = {
 
 export function ExportPanel({ result, rulesText }: ExportPanelProps) {
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
+
+  useEffect(() => {
+    setCopyStatus('idle');
+  }, [result, rulesText]);
 
   const handleDownload = () => {
     const markdown = generateMarkdownReport(result, rulesText);

@@ -80,11 +80,7 @@ export function generateMarkdownReport(result: AnalysisResult, rulesText: string
 
       if (finding.evidence.length > 0) {
         const safeRawLines = finding.evidence.map(
-          (ev) =>
-            `L${ev.line}: ${ev.raw
-              .replace(/[\r\n\u2028\u2029]+/g, ' ')
-              .replace(/</g, '&lt;')
-              .replace(/>/g, '&gt;')}`,
+          (ev) => `L${ev.line}: ${ev.raw.replace(/[\r\n\u2028\u2029]+/g, ' ')}`,
         );
         const fence = buildDynamicFence(safeRawLines);
         lines.push(`${fence}text`);
@@ -111,6 +107,10 @@ export function generateMarkdownReport(result: AnalysisResult, rulesText: string
   lines.push('');
 
   lines.push('## Nginx Deny Rules');
+  lines.push(
+    '> **Warning:** Do not block your own IP, a CDN or reverse-proxy IP, or a shared NAT address without checking. Always run `nginx -t` before reloading Nginx.',
+  );
+  lines.push('');
   if (rulesText.trim() === '') {
     lines.push('No IPs were selected for deny rules.');
   } else {

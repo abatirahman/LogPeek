@@ -255,6 +255,86 @@ describe('NginxRulesPanel, ExportPanel, and Worker onerror', () => {
 
     fireEvent.click(copyBtn);
     expect(await screen.findByText(/copied/i)).toBeTruthy();
+
+    // Changing rulesText resets the Copied status
+    rerender(
+      <NginxRulesPanel
+        candidates={[{ ip: '203.0.113.45', rules: ['brute-force'] }]}
+        excludedPrivateCount={1}
+        selectedIps={new Set()}
+        onToggleIp={onToggle}
+        onSelectAll={vi.fn()}
+        onClearAll={vi.fn()}
+        rulesText=""
+      />,
+    );
+    expect(screen.queryByText(/copied rules/i)).toBeNull();
+  });
+
+  it('resets ExportPanel Copied status when rulesText or result changes', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+
+    const r1 = makeResult({ fileName: 'a.log' });
+    const { rerender } = render(<ExportPanel result={r1} rulesText="" />);
+
+    fireEvent.click(screen.getByRole('button', { name: /copy markdown/i }));
+    expect(await screen.findByText(/copied markdown/i)).toBeTruthy();
+
+    rerender(<ExportPanel result={r1} rulesText="deny 203.0.113.45;" />);
+    expect(screen.queryByText(/copied markdown/i)).toBeNull();
+  });
+
+  it('resets ticked IPs when a new sample or file is loaded', async () => {
+    const originalWorker = globalThis.Worker;
+    const sampleResult = makeResult({
+      findings: [
+        {
+          rule: 'scanner',
+          ip: '203.0.113.45',
+          severity: 'high',
+          firstSeen: Date.UTC(2025, 9, 10, 12, 0, 0),
+          lastSeen: Date.UTC(2025, 9, 10, 12, 1, 0),
+          count: 1,
+          mitre: 'T1595',
+          evidence: [],
+        },
+      ],
+    });
+
+    class MockWorker {
+      onmessage: ((e: MessageEvent) => void) | null = null;
+      onerror: ((e: Event) => void) | null = null;
+      onmessageerror: ((e: Event) => void) | null = null;
+      postMessage(msg: { jobId: string }) {
+        setTimeout(() => {
+          this.onmessage?.({
+            data: { type: 'complete', jobId: msg.jobId, result: sampleResult },
+          } as MessageEvent);
+        }, 0);
+      }
+      terminate() {}
+    }
+    globalThis.Worker = MockWorker as unknown as typeof Worker;
+
+    try {
+      render(<App />);
+      fireEvent.click(screen.getByRole('button', { name: /load sample log/i }));
+      const checkbox = (await screen.findByRole('checkbox', {
+        name: /203\.0\.113\.45/i,
+      })) as HTMLInputElement;
+      expect(checkbox.checked).toBe(false);
+      fireEvent.click(checkbox);
+      expect(checkbox.checked).toBe(true);
+
+      fireEvent.click(screen.getByRole('button', { name: /load sample log/i }));
+      const checkboxAfter = (await screen.findByRole('checkbox', {
+        name: /203\.0\.113\.45/i,
+      })) as HTMLInputElement;
+      expect(checkboxAfter.checked).toBe(false);
+    } finally {
+      globalThis.Worker = originalWorker;
+    }
   });
 
   it('shows error state when worker triggers onerror instead of endless progress', async () => {

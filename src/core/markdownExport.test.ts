@@ -69,10 +69,14 @@ describe('generateMarkdownReport', () => {
     expect(md.toLowerCase()).not.toContain('compromised');
     expect(md).toContain('100 of 140');
     expect(md).toContain('deny 203.0.113.45;');
+    expect(md).toContain('nginx -t');
+    expect(md).toContain('CDN or reverse-proxy');
+    expect(md).toContain('shared NAT');
+    expect(md).toContain('own IP');
     expect(md).toContain('Limitations');
   });
 
-  it('prevents log-derived raw lines from breaking out of fenced code blocks or injecting HTML/links', () => {
+  it('keeps raw lines intact inside fenced code blocks without breaking out or injecting HTML outside', () => {
     const hostileRaw =
       '203.0.113.99 - - [10/Oct/2025:12:00:00 +0000] "GET /```\\n<script>alert(1)</script> HTTP/1.1" 404 0 "-" "[x](javascript:alert(1)) | ````"';
 
@@ -114,10 +118,13 @@ describe('generateMarkdownReport', () => {
     };
 
     const md = generateMarkdownReport(result, '');
-    expect(md).not.toContain('<script>');
-    // Outside code blocks, links are escaped
+    // Outside code blocks, links and HTML are escaped
     expect(md).toContain('\\[x\\]\\(javascript:alert\\(1\\)\\)');
-    // Code fence uses longer delimiter than any backtick run in evidence
-    expect(md).toContain('`````');
+    const parts = md.split('`````');
+    expect(parts).toHaveLength(3);
+    const [beforeFence, insideFence, afterFence] = parts;
+    expect(beforeFence).not.toContain('<script>');
+    expect(afterFence).not.toContain('<script>');
+    expect(insideFence).toContain('<script>alert(1)</script>');
   });
 });

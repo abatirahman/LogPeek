@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { formatCount, RULE_LABELS } from '../core/format';
 import type { RuleCandidate } from '../core/rulesExport';
 
@@ -22,6 +22,10 @@ export function NginxRulesPanel({
   rulesText,
 }: NginxRulesPanelProps) {
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
+
+  useEffect(() => {
+    setCopyStatus('idle');
+  }, [rulesText]);
 
   const handleCopy = async () => {
     if (!rulesText) return;
