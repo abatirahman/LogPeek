@@ -1,0 +1,1 @@
+{"root":["./src/App.tsx","./src/main.tsx","./src/config/rules.ts","./src/core/ip.test.ts","./src/core/ip.ts","./src/core/parser.test.ts","./src/core/parser.ts","./src/types/log.ts"],"version":"5.9.3"}
