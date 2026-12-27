@@ -20,9 +20,9 @@ export function SummaryCards({ result }: { result: AnalysisResult }) {
       aria-label="Analysis summary"
       className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-3 space-y-2"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs text-[var(--text-muted)]">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm text-[var(--text-muted)]">
         <span>
-          File: <strong className="font-mono text-sm font-semibold text-[var(--text)]">{result.fileName}</strong>
+          File: <strong className="font-mono font-semibold text-[var(--text)]">{result.fileName}</strong>
         </span>
         <span className="font-mono tabular-nums">{formatUtcRange(result.firstSeen, result.lastSeen)}</span>
       </div>

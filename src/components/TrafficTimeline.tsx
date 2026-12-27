@@ -58,6 +58,20 @@ export function TrafficTimeline({ buckets }: { buckets: TrafficBucket[] }) {
 
   const activeBucket = activeIndex !== null ? buckets[activeIndex] ?? null : null;
 
+  const visibleCountLabels = new Set<number>();
+  let lastLabelRight = -Infinity;
+  for (let i = 0; i < buckets.length; i++) {
+    const bucket = buckets[i]!;
+    if (bucket.findingEvents <= 0) continue;
+    const xCenter = padLeft + i * step + step / 2;
+    const labelText = formatCount(bucket.findingEvents);
+    const halfW = (labelText.length * 7.5 + 6) / 2;
+    if (xCenter - halfW >= lastLabelRight) {
+      visibleCountLabels.add(i);
+      lastLabelRight = xCenter + halfW;
+    }
+  }
+
   return (
     <section
       aria-label="Traffic timeline"
@@ -214,7 +228,7 @@ export function TrafficTimeline({ buckets }: { buckets: TrafficBucket[] }) {
                     strokeWidth="0.75"
                   />
                 )}
-                {bucket.findingEvents > 0 && (
+                {bucket.findingEvents > 0 && visibleCountLabels.has(i) && (
                   <text
                     x={xCenter}
                     y={padTop - 6}

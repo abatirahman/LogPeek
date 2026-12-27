@@ -67,7 +67,7 @@ function FindingCard({ finding }: { finding: Finding }) {
 
   return (
     <article className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <span
@@ -88,7 +88,7 @@ function FindingCard({ finding }: { finding: Finding }) {
           type="button"
           onClick={() => setExpanded((prev) => !prev)}
           aria-expanded={expanded}
-          className="inline-flex min-h-9 items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-sm font-medium text-[var(--text)] hover:opacity-90"
+          className="inline-flex min-h-9 self-start items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-sm font-medium text-[var(--text)] hover:opacity-90 sm:self-auto"
         >
           <span>{expanded ? 'Hide evidence' : 'Show evidence'}</span>
           <ChevronIcon expanded={expanded} />
@@ -106,11 +106,50 @@ function FindingCard({ finding }: { finding: Finding }) {
             tabIndex={0}
             role="region"
             aria-label={`Evidence log lines for ${finding.ip} (${title})`}
-            className="max-h-80 overflow-auto rounded border border-[var(--border)] bg-[var(--bg)]"
+            className="max-h-80 overflow-y-auto overflow-x-hidden rounded border border-[var(--border)] bg-[var(--bg)] sm:overflow-auto"
           >
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)]">
+            {/* Stacked rows below 640 px */}
+            <ul className="divide-y divide-[var(--border)] sm:hidden">
+              {finding.evidence.map((ev) => {
+                const isRawOpen = expandedRawLines.has(ev.line);
+                return (
+                  <li key={ev.line} className="space-y-2 p-3 text-sm">
+                    <div className="flex items-center justify-between gap-2 font-mono tabular-nums">
+                      <span className="text-[var(--text-muted)]">L{formatCount(ev.line)}</span>
+                      <span className="text-[var(--text)]">{formatUtcTimestamp(ev.time)}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 font-mono">
+                      <span className="font-semibold text-[var(--text)]">{ev.method}</span>
+                      <span className="tabular-nums text-[var(--text)]">{ev.status}</span>
+                    </div>
+                    <div className="font-mono break-all [overflow-wrap:anywhere] text-[var(--text)]">
+                      {ev.path}
+                    </div>
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => toggleRawLine(ev.line)}
+                        aria-expanded={isRawOpen}
+                        aria-label={isRawOpen ? `Hide raw line ${ev.line}` : `Show raw line ${ev.line}`}
+                        className="inline-flex min-h-7 min-w-12 items-center justify-center rounded border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-sm font-medium text-[var(--text)] hover:bg-[var(--surface-muted)]"
+                      >
+                        {isRawOpen ? 'Hide' : 'Raw'}
+                      </button>
+                    </div>
+                    {isRawOpen && (
+                      <div className="rounded border border-[var(--border)] bg-[var(--surface-muted)] p-2 font-mono text-sm break-all [overflow-wrap:anywhere] text-[var(--text)]">
+                        <code>{ev.raw}</code>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+
+            {/* Sticky-header table at >= 640 px */}
+            <table className="hidden w-full border-collapse text-left text-sm sm:table">
+              <thead className="sticky top-0 z-10 bg-[var(--surface-muted)]">
+                <tr className="border-b border-[var(--border)] text-[var(--text-muted)]">
                   <th className="px-3 py-2 font-medium whitespace-nowrap">Line</th>
                   <th className="px-3 py-2 font-medium whitespace-nowrap">Time (UTC)</th>
                   <th className="px-3 py-2 font-medium whitespace-nowrap">Method</th>

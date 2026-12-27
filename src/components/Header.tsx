@@ -13,7 +13,7 @@ export function Header({ theme, onToggleTheme }: HeaderProps) {
           <ShieldIcon className="h-6 w-6 shrink-0 text-[var(--accent)]" />
           <div>
             <h1 className="text-lg font-semibold tracking-tight text-[var(--text)]">LogPeek</h1>
-            <p className="text-xs text-[var(--text-muted)]">
+            <p className="text-sm text-[var(--text-muted)]">
               Access log incident summary &middot;{' '}
               <strong className="font-medium text-[var(--text)]">
                 Your log never leaves this device.

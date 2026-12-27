@@ -150,17 +150,25 @@ describe('FindingsList, SummaryCards & TopOffendingIps', () => {
     const { container } = render(<FindingsList findings={result.findings} />);
     fireEvent.click(screen.getByRole('button', { name: /show evidence/i }));
 
-    expect(screen.getByRole('columnheader', { name: /line/i })).toBeTruthy();
-    expect(screen.getByRole('columnheader', { name: /time \(utc\)/i })).toBeTruthy();
-    expect(screen.getByRole('columnheader', { name: /method/i })).toBeTruthy();
-    expect(screen.getByRole('columnheader', { name: /path/i })).toBeTruthy();
-    expect(screen.getByRole('columnheader', { name: /status/i })).toBeTruthy();
-    expect(screen.getByText('/<img src=x onerror=alert(1)>')).toBeTruthy();
+    expect(screen.getAllByRole('columnheader', { name: /line/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('columnheader', { name: /time \(utc\)/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('columnheader', { name: /method/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('columnheader', { name: /path/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('columnheader', { name: /status/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('/<img src=x onerror=alert(1)>').length).toBeGreaterThan(0);
 
-    fireEvent.click(screen.getByRole('button', { name: /raw/i }));
+    // Sticky table header on desktop evidence table
+    const thead = container.querySelector('thead');
+    expect(thead?.className).toContain('sticky');
+
+    // Mobile stacked evidence list exists without horizontal scroll
+    const mobileList = container.querySelector('ul.sm\\:hidden');
+    expect(mobileList).toBeTruthy();
+
+    fireEvent.click(screen.getAllByRole('button', { name: /raw/i })[0]!);
     expect(container.querySelector('script')).toBeNull();
     expect(container.querySelector('img')).toBeNull();
-    expect(screen.getByText(/<script>alert\(1\)<\/script>/)).toBeTruthy();
+    expect(screen.getAllByText(/<script>alert\(1\)<\/script>/).length).toBeGreaterThan(0);
   });
 
   it('shows "needs checking" (never "leaked") for 2xx .env/.git hits, "showing 100 of N", and focusable evidence box', () => {
@@ -275,6 +283,45 @@ describe('TrafficTimeline', () => {
 
     fireEvent.mouseEnter(bucketTriggers[1]!);
     expect(readout?.textContent).toMatch(/15 requests/i);
+  });
+
+  it('hides colliding matched-event count labels at 360px while keeping all buckets focusable', () => {
+    const base = Date.UTC(2025, 9, 10, 0, 0, 0);
+    const buckets = Array.from({ length: 24 }, (_, i) => ({
+      startTime: base + i * 3600_000,
+      endTime: base + (i + 1) * 3600_000,
+      totalRequests: 20,
+      error4xx5xx: 5,
+      findingEvents: 12,
+    }));
+
+    // Simulate 360px viewport container width (~294px)
+    const origClientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get: () => 294,
+    });
+
+    try {
+      const { container } = render(<TrafficTimeline buckets={buckets} />);
+      const countLabels = Array.from(container.querySelectorAll('svg text')).filter(
+        (el) => el.textContent === '12',
+      );
+      expect(countLabels.length).toBeGreaterThan(0);
+      expect(countLabels.length).toBeLessThan(24);
+
+      const bucketTriggers = screen.getAllByRole('button', { name: /requests/i });
+      expect(bucketTriggers.length).toBe(24);
+      fireEvent.focus(bucketTriggers[1]!);
+      const readout = container.querySelector('[aria-live="polite"]');
+      expect(readout?.textContent).toMatch(/12 matched/i);
+    } finally {
+      if (origClientWidth) {
+        Object.defineProperty(HTMLElement.prototype, 'clientWidth', origClientWidth);
+      } else {
+        delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+      }
+    }
   });
 });
 
@@ -433,7 +480,7 @@ describe('NginxRulesPanel, ExportPanel, and Worker onerror', () => {
     expect(screen.getByText(/sensitive path/i)).toBeTruthy();
     expect(screen.getByText(/automated scanner/i)).toBeTruthy();
     expect(screen.getByText(/10 POST/)).toBeTruthy();
-    expect(screen.getByText(/30 404/)).toBeTruthy();
+    expect(screen.getByText(/30 responses with status 404/)).toBeTruthy();
     expect(screen.getByText(/combined access log format/i)).toBeTruthy();
     expect(screen.getByText(/203\.0\.113\.10 - -/)).toBeTruthy();
   });

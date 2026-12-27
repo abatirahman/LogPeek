@@ -58,7 +58,7 @@ export function EmptyState() {
             <dd className="text-sm tabular-nums text-[var(--text-muted)]">
               User-Agent matching{' '}
               <span className="font-mono">{scanner.userAgentTokens.join(', ')}</span>, or{' '}
-              {scanner.notFoundThreshold} 404 responses within {scannerWindowSec} s.
+              {scanner.notFoundThreshold} responses with status 404 within {scannerWindowSec} s.
             </dd>
           </div>
         </dl>
